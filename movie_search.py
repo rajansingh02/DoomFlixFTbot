@@ -338,13 +338,43 @@ async def perform_movie_search(
         except TelegramError:
             pass
 
+    keyboard = InlineKeyboardMarkup(buttons)
+    original_message_id = update.effective_message.message_id
+
+    # Attach the source card's image only when the search has exactly
+    # one result. If the card has no photo or downloading fails, retain
+    # the normal text-only result reply.
+    if len(results) == 1 and getattr(results[0], "photo", None):
+        try:
+            photo_bytes = await telethon_client.download_media(
+                results[0],
+                file=bytes,
+            )
+
+            if photo_bytes:
+                await context.bot.send_photo(
+                    chat_id=group.id,
+                    photo=photo_bytes,
+                    caption=result_text,
+                    parse_mode="HTML",
+                    reply_markup=keyboard,
+                    reply_to_message_id=original_message_id,
+                )
+                return
+
+        except Exception as e:
+            print(
+                f"Single-result preview image error "
+                f"message={results[0].id}: {e}"
+            )
+
     try:
         await update.effective_message.reply_text(
             result_text,
-            reply_markup=InlineKeyboardMarkup(buttons),
+            reply_markup=keyboard,
             parse_mode="HTML",
             disable_web_page_preview=True,
-            reply_to_message_id=update.effective_message.message_id,
+            reply_to_message_id=original_message_id,
         )
     except TelegramError as e:
         print(f"Result message error: {e}")
